@@ -806,7 +806,13 @@
   }
 
   function renderHome(isConnected) {
-    const statusBanner = !isConnected
+    const statusBanner = state.config.demoMode
+      ? `
+        <div class="alert alert-info" style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap; border-color:rgba(204,167,0,0.45); background:var(--warn-soft); color:#e5c07b;">
+          <span>目前為展示模式（範例資料）</span>
+          <button type="button" class="btn btn-outline" id="exit-demo-btn" style="padding:0.4rem 0.75rem; font-size:0.78rem;">離開展示模式</button>
+        </div>`
+      : !isConnected
       ? `
         <div class="alert alert-info" style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
           <span>尚未連線 Google 試算表，請先前往設定或開啟展示模式。</span>
@@ -1279,25 +1285,29 @@
   }
 
   function render() {
-    renderTopbar();
+    try {
+      renderTopbar();
 
-    const isConnected = state.config.demoMode || Boolean(state.token && state.config.spreadsheetId && state.parsedData);
+      const isConnected = state.config.demoMode || Boolean(state.token && state.config.spreadsheetId && state.parsedData);
 
-    if (state.currentPage === 'home') {
-      viewRoot.innerHTML = renderHome(isConnected);
-    } else if (state.currentPage === 'settings') {
-      viewRoot.innerHTML = renderSettings();
-    } else if (!isConnected || !state.parsedData) {
-      viewRoot.innerHTML = renderDisconnected();
-    } else if (state.currentPage === 'dashboard') {
-      viewRoot.innerHTML = renderDashboard(state.parsedData);
-    } else if (state.currentPage === 'entry') {
-      viewRoot.innerHTML = renderQuickEntry(state.parsedData);
-    } else {
-      viewRoot.innerHTML = renderLedger(state.parsedData);
+      if (state.currentPage === 'home') {
+        viewRoot.innerHTML = renderHome(isConnected);
+      } else if (state.currentPage === 'settings') {
+        viewRoot.innerHTML = renderSettings();
+      } else if (!isConnected || !state.parsedData) {
+        viewRoot.innerHTML = renderDisconnected();
+      } else if (state.currentPage === 'dashboard') {
+        viewRoot.innerHTML = renderDashboard(state.parsedData);
+      } else if (state.currentPage === 'entry') {
+        viewRoot.innerHTML = renderQuickEntry(state.parsedData);
+      } else {
+        viewRoot.innerHTML = renderLedger(state.parsedData);
+      }
+
+      bindDynamicEvents();
+    } catch (err) {
+      viewRoot.innerHTML = `<div class="alert alert-error">畫面渲染失敗：${escapeHtml(err && err.message ? err.message : String(err))}</div>`;
     }
-
-    bindDynamicEvents();
   }
 
   function bindDynamicEvents() {
@@ -1309,6 +1319,7 @@
       navigateTo('settings');
     });
     document.getElementById('start-demo-btn')?.addEventListener('click', () => enableDemoMode(true));
+    document.getElementById('exit-demo-btn')?.addEventListener('click', () => enableDemoMode(false));
 
     viewRoot.querySelectorAll('[data-quick-cat]').forEach((el) => {
       el.addEventListener('click', () => {
