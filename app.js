@@ -1142,6 +1142,10 @@
             <li>在「已授權的 JavaScript 來源」加入：<code>${escapeHtml(origin)}</code></li>
             <li>將 Client ID 與試算表網址填入上方儲存後即可登入！</li>
           </ol>
+          <div style="margin-top:0.75rem; padding-top:0.6rem; border-top:1px solid var(--border); display:flex; justify-content:space-between; font-size:0.74rem;">
+            <span>目前版本</span>
+            <code class="tabular-nums">v${APP_VERSION}</code>
+          </div>
         </div>
       </div>
     `;

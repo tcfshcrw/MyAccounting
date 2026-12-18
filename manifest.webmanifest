@@ -1,6 +1,7 @@
 {
   "name": "MyAccounting 雲端記帳",
   "short_name": "MyAccounting",
+  "version": "2026.51.6",
   "description": "以個人 Google 試算表為資料庫的隱私優先記帳 PWA",
   "start_url": "./",
   "scope": "./",
