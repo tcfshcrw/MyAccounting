@@ -568,7 +568,7 @@
   };
 
   // --- DOM Refs ---
-  const topbar = document.getElementById('topbar');
+  const topbar = document.getElementById('topbar') || document.querySelector('.topbar');
   const viewRoot = document.getElementById('view-root');
   const globalError = document.getElementById('global-error');
 
@@ -744,6 +744,7 @@
   }
 
   function renderTopbar() {
+    if (!topbar) return;
     const badgeHtml = state.config.demoMode
       ? '<span class="badge badge-demo">DEMO</span>'
       : state.token
