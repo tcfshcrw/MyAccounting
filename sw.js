@@ -1,5 +1,5 @@
 const APP_VERSION = '2026.51.6';
-const CACHE_NAME = `myaccounting-${APP_VERSION}`;
+const CACHE_NAME = `myaccounting-${APP_VERSION}-r2`;
 const ASSETS = [
   './',
   './index.html',

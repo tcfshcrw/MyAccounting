@@ -550,7 +550,7 @@
   const state = {
     config: loadConfig(),
     token: loadStoredToken(),
-    activeTab: 'dashboard',
+    currentPage: 'home', // 'home' | 'entry' | 'ledger' | 'dashboard' | 'settings'
     spreadsheetTitle: '',
     sheets: [],
     selectedSheet: '',
@@ -568,13 +568,32 @@
   };
 
   // --- DOM Refs ---
+  const topbar = document.getElementById('topbar');
   const viewRoot = document.getElementById('view-root');
-  const statusBadge = document.getElementById('status-badge');
-  const sheetSubtitle = document.getElementById('sheet-subtitle');
-  const monthSelect = document.getElementById('month-select');
-  const refreshBtn = document.getElementById('refresh-btn');
   const globalError = document.getElementById('global-error');
-  const navButtons = Array.from(document.querySelectorAll('.nav-btn'));
+
+  function navigateTo(page) {
+    if (page === state.currentPage) return;
+    state.currentPage = page;
+    state.settingsFeedback = null;
+    if (page !== 'home') {
+      try {
+        window.history.pushState({ page }, '');
+      } catch {
+        // ignore history errors
+      }
+    }
+    render();
+  }
+
+  function goBack() {
+    if (window.history.state && window.history.state.page && window.history.state.page !== 'home') {
+      window.history.back();
+    } else {
+      state.currentPage = 'home';
+      render();
+    }
+  }
 
   // --- Actions ---
   async function loadMetaAndInitialSheet(accessToken, sheetId) {
@@ -688,43 +707,93 @@
   }
 
   // --- Render Helpers ---
-  function renderTopbar() {
-    sheetSubtitle.textContent = state.spreadsheetTitle || '個人雲端記帳 PWA';
+  const PAGE_TITLES = {
+    entry: '記帳',
+    ledger: '明細',
+    dashboard: '總覽',
+    settings: '設定',
+  };
 
-    if (state.config.demoMode) {
-      statusBadge.textContent = 'DEMO';
-      statusBadge.className = 'badge badge-demo';
-    } else if (state.token) {
-      statusBadge.textContent = 'LIVE';
-      statusBadge.className = 'badge badge-live';
-    } else {
-      statusBadge.className = 'badge hidden';
-    }
-
+  function renderMonthControls() {
     const monthly = state.sheets.filter((s) => isMonthlySheet(s.title));
     const list = monthly.length > 0 ? monthly : state.sheets;
+    const selectHtml =
+      list.length > 0
+        ? `<select id="month-select" class="select-month" aria-label="選擇月份" ${
+            state.isLoading || state.config.demoMode ? 'disabled' : ''
+          }>
+            ${list
+              .map(
+                (s) =>
+                  `<option value="${escapeHtml(s.title)}" ${
+                    s.title === state.selectedSheet ? 'selected' : ''
+                  }>${escapeHtml(s.title)}</option>`
+              )
+              .join('')}
+          </select>`
+        : '';
 
-    if (list.length > 0) {
-      monthSelect.classList.remove('hidden');
-      monthSelect.disabled = state.isLoading || state.config.demoMode;
-      monthSelect.innerHTML = list
-        .map(
-          (s) =>
-            `<option value="${escapeHtml(s.title)}" ${
-              s.title === state.selectedSheet ? 'selected' : ''
-            }>${escapeHtml(s.title)}</option>`
-        )
-        .join('');
+    const refreshHtml =
+      !state.config.demoMode && state.token && state.selectedSheet
+        ? `<button id="refresh-btn" type="button" class="btn-icon" title="重新整理" ${
+            state.isLoading ? 'disabled' : ''
+          }>↻</button>`
+        : '';
+
+    return `${selectHtml}${refreshHtml}`;
+  }
+
+  function renderTopbar() {
+    const badgeHtml = state.config.demoMode
+      ? '<span class="badge badge-demo">DEMO</span>'
+      : state.token
+      ? '<span class="badge badge-live">LIVE</span>'
+      : '';
+
+    if (state.currentPage === 'home') {
+      topbar.innerHTML = `
+        <div class="topbar-inner">
+          <div class="brand">
+            <div class="brand-icon">$</div>
+            <div>
+              <div class="brand-title-row">
+                <h1 class="brand-title">MyAccounting</h1>
+                ${badgeHtml}
+              </div>
+              <p class="brand-sub">${escapeHtml(state.spreadsheetTitle || '個人雲端記帳 PWA')}</p>
+            </div>
+          </div>
+          <div class="topbar-actions">
+            ${renderMonthControls()}
+          </div>
+        </div>
+      `;
     } else {
-      monthSelect.classList.add('hidden');
+      const title = PAGE_TITLES[state.currentPage] || '';
+      const rightControls =
+        state.currentPage === 'settings' ? '<span></span>' : renderMonthControls();
+      topbar.innerHTML = `
+        <div class="topbar-inner">
+          <div class="ios-navbar" style="width:100%;">
+            <button id="ios-back-btn" type="button" class="ios-back-btn" aria-label="返回主頁">
+              <span class="ios-back-chevron">‹</span>
+              <span>返回</span>
+            </button>
+            <h1 class="ios-nav-title">${escapeHtml(title)}</h1>
+            <div class="topbar-actions">${rightControls}</div>
+          </div>
+        </div>
+      `;
     }
 
-    if (!state.config.demoMode && state.token && state.selectedSheet) {
-      refreshBtn.classList.remove('hidden');
-      refreshBtn.disabled = state.isLoading;
-    } else {
-      refreshBtn.classList.add('hidden');
-    }
+    document.getElementById('ios-back-btn')?.addEventListener('click', goBack);
+    document.getElementById('month-select')?.addEventListener('change', (e) => {
+      state.selectedSheet = e.target.value;
+      void loadSingleSheet(state.selectedSheet);
+    });
+    document.getElementById('refresh-btn')?.addEventListener('click', () => {
+      if (state.selectedSheet) void loadSingleSheet(state.selectedSheet);
+    });
 
     if (state.errorMsg) {
       globalError.textContent = state.errorMsg;
@@ -732,10 +801,66 @@
     } else {
       globalError.classList.add('hidden');
     }
+  }
 
-    navButtons.forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
-    });
+  function renderHome(isConnected) {
+    const statusBanner = !isConnected
+      ? `
+        <div class="alert alert-info" style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+          <span>尚未連線 Google 試算表，請先前往設定或開啟展示模式。</span>
+          <button type="button" class="btn btn-amber" id="start-demo-btn" style="padding:0.4rem 0.75rem; font-size:0.78rem;">展示模式</button>
+        </div>`
+      : '';
+
+    const items = [
+      {
+        page: 'entry',
+        icon: '＋',
+        title: '1. 記帳',
+        desc: '快速新增每日花費、算式累加與體重紀錄',
+      },
+      {
+        page: 'ledger',
+        icon: '≡',
+        title: '2. 明細',
+        desc: '依日期瀏覽消費紀錄與原始算式拆解',
+      },
+      {
+        page: 'dashboard',
+        icon: '◔',
+        title: '3. 總覽',
+        desc: '查看可用餘額、預算進度與固定收支統計',
+      },
+      {
+        page: 'settings',
+        icon: '⚙',
+        title: '4. 設定',
+        desc: '試算表網址、Google 登入與版本資訊',
+      },
+    ];
+
+    return `
+      <div class="stack">
+        ${statusBanner}
+        <div class="home-menu">
+          ${items
+            .map(
+              (item) => `
+            <button type="button" class="home-btn" data-nav-page="${item.page}">
+              <div class="home-btn-left">
+                <div class="home-btn-icon">${item.icon}</div>
+                <div>
+                  <div class="home-btn-title">${escapeHtml(item.title)}</div>
+                  <div class="home-btn-desc">${escapeHtml(item.desc)}</div>
+                </div>
+              </div>
+              <span class="home-btn-chevron">›</span>
+            </button>`
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
   }
 
   function renderDisconnected() {
@@ -1156,13 +1281,15 @@
 
     const isConnected = state.config.demoMode || Boolean(state.token && state.config.spreadsheetId && state.parsedData);
 
-    if (state.activeTab === 'settings') {
+    if (state.currentPage === 'home') {
+      viewRoot.innerHTML = renderHome(isConnected);
+    } else if (state.currentPage === 'settings') {
       viewRoot.innerHTML = renderSettings();
     } else if (!isConnected || !state.parsedData) {
       viewRoot.innerHTML = renderDisconnected();
-    } else if (state.activeTab === 'dashboard') {
+    } else if (state.currentPage === 'dashboard') {
       viewRoot.innerHTML = renderDashboard(state.parsedData);
-    } else if (state.activeTab === 'entry') {
+    } else if (state.currentPage === 'entry') {
       viewRoot.innerHTML = renderQuickEntry(state.parsedData);
     } else {
       viewRoot.innerHTML = renderLedger(state.parsedData);
@@ -1172,9 +1299,12 @@
   }
 
   function bindDynamicEvents() {
+    viewRoot.querySelectorAll('[data-nav-page]').forEach((el) => {
+      el.addEventListener('click', () => navigateTo(el.dataset.navPage));
+    });
+
     document.getElementById('go-settings-btn')?.addEventListener('click', () => {
-      state.activeTab = 'settings';
-      render();
+      navigateTo('settings');
     });
     document.getElementById('start-demo-btn')?.addEventListener('click', () => enableDemoMode(true));
 
@@ -1182,8 +1312,7 @@
       el.addEventListener('click', () => {
         state.selectedCategory = el.dataset.quickCat;
         state.entryFeedback = null;
-        state.activeTab = 'entry';
-        render();
+        navigateTo('entry');
       });
     });
 
@@ -1287,8 +1416,7 @@
         state.selectedDay = Number(el.dataset.editDay);
         state.selectedCategory = el.dataset.editCat;
         state.entryFeedback = null;
-        state.activeTab = 'entry';
-        render();
+        navigateTo('entry');
       });
     });
 
@@ -1319,7 +1447,7 @@
         }
         if (state.config.spreadsheetId) {
           await loadMetaAndInitialSheet(newToken, state.config.spreadsheetId);
-          state.activeTab = 'dashboard';
+          navigateTo('home');
         }
       } catch (err) {
         state.errorMsg = err.message || 'Google 登入失敗';
@@ -1360,22 +1488,11 @@
     });
   }
 
-  // --- Static Top/Bottom Listeners ---
-  navButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.activeTab = btn.dataset.tab;
-      state.settingsFeedback = null;
-      render();
-    });
-  });
-
-  monthSelect.addEventListener('change', (e) => {
-    state.selectedSheet = e.target.value;
-    void loadSingleSheet(state.selectedSheet);
-  });
-
-  refreshBtn.addEventListener('click', () => {
-    if (state.selectedSheet) void loadSingleSheet(state.selectedSheet);
+  // --- Browser History (iOS swipe-back / back button) ---
+  window.addEventListener('popstate', (e) => {
+    state.currentPage = (e.state && e.state.page) || 'home';
+    state.settingsFeedback = null;
+    render();
   });
 
   // --- Init ---

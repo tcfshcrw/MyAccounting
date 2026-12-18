@@ -40,7 +40,7 @@ body {
 
 .app-shell {
   min-height: 100vh;
-  padding-bottom: 5rem;
+  padding-bottom: 2rem;
 }
 
 .topbar {
@@ -541,45 +541,121 @@ code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-.bottom-nav {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  z-index: 30;
-  border-top: 1px solid var(--border);
-  background: #252526;
-}
-
-.bottom-nav-inner {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-}
-
-.nav-btn {
-  background: none;
-  border: none;
-  border-top: 2px solid transparent;
-  color: var(--muted);
-  padding: 0.55rem 0.25rem 0.65rem;
+/* iOS HIG Sub-page Navigation Bar */
+.ios-navbar {
+  position: relative;
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  gap: 0.5rem;
+}
+
+.ios-back-btn {
+  display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  font-size: 0.7rem;
-  font-weight: 600;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 0.4rem 0 0;
+  background: none;
+  border: none;
+  color: #4daafc;
+  font-size: 0.95rem;
+  font-weight: 500;
   cursor: pointer;
 }
 
-.nav-btn.active {
-  color: #ffffff;
-  border-top-color: var(--accent);
-  background: #2d2d30;
+.ios-back-btn:active {
+  opacity: 0.6;
 }
 
-.nav-icon {
-  font-size: 1.1rem;
+.ios-back-chevron {
+  font-size: 1.45rem;
   line-height: 1;
+  margin-top: -2px;
+}
+
+.ios-nav-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 1rem;
+  font-weight: 600;
+  color: #ffffff;
+  margin: 0;
+  pointer-events: none;
+}
+
+/* Home Screen 4-Button Menu */
+.home-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.home-btn {
+  width: 100%;
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.85rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.home-btn:hover {
+  background: var(--surface-2);
+  border-color: #55555a;
+}
+
+.home-btn:active {
+  background: var(--surface-hover);
+}
+
+.home-btn-left {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.home-btn-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+  color: #4daafc;
+}
+
+.home-btn-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.home-btn-desc {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 0.15rem;
+}
+
+.home-btn-chevron {
+  font-size: 1.25rem;
+  color: var(--muted);
+  flex-shrink: 0;
 }
 
 .text-rose {
