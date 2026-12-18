@@ -437,7 +437,7 @@
     };
   }
 
-  function buildUpdatedExpression(existingFormula, existingValue, amountInput, mode) {
+  function buildUpdatedExpression(existingFormula, existingValue, amountInput, mode, currencyOptions) {
     const cleaned = String(amountInput || '').trim().replace(/^=/, '');
     if (!cleaned) throw new Error('請輸入有效金額');
     if (!/^[0-9+\-*/().\s]+$/.test(cleaned)) {
@@ -447,24 +447,37 @@
     const asPlainNumber = Number(cleaned);
     const isSimpleNumber = Number.isFinite(asPlainNumber) && !/[+\-*/()]/.test(cleaned);
 
+    let term = cleaned;
+    let forceFormula = !isSimpleNumber;
+
+    if (currencyOptions && currencyOptions.enabled) {
+      const rateStr = String(currencyOptions.rate || '').trim();
+      const rateNum = Number(rateStr);
+      if (!rateStr || !/^[0-9]+(\.[0-9]+)?$/.test(rateStr) || !Number.isFinite(rateNum) || rateNum <= 0) {
+        throw new Error('請輸入有效的幣值（大於 0 的數字）');
+      }
+      term = isSimpleNumber ? `round(${rateStr}*${cleaned})` : `round(${rateStr}*(${cleaned}))`;
+      forceFormula = true;
+    }
+
     if (mode === 'overwrite') {
-      return isSimpleNumber ? asPlainNumber : `=${cleaned}`;
+      return forceFormula ? `=${term}` : asPlainNumber;
     }
 
     const trimmedExisting = String(existingFormula || '').trim();
     if (!trimmedExisting) {
-      return isSimpleNumber ? asPlainNumber : `=${cleaned}`;
+      return forceFormula ? `=${term}` : asPlainNumber;
     }
     if (trimmedExisting.startsWith('=')) {
-      return `${trimmedExisting}+${cleaned}`;
+      return `${trimmedExisting}+${term}`;
     }
     if (/^[0-9]+(\.[0-9]+)?$/.test(trimmedExisting)) {
-      return `=${trimmedExisting}+${cleaned}`;
+      return `=${trimmedExisting}+${term}`;
     }
     if (existingValue !== null) {
-      return `=${existingValue}+${cleaned}`;
+      return `=${existingValue}+${term}`;
     }
-    return `=${cleaned}`;
+    return `=${term}`;
   }
 
   // --- Demo Data ---
@@ -565,6 +578,8 @@
     selectedCategory: '食物',
     entryMode: 'append',
     entryAmount: '',
+    currencyEnabled: false,
+    currencyRate: localStorage.getItem('myaccounting_currency_rate_v1') || '',
     onlyNonEmptyDays: true,
   };
 
@@ -1005,15 +1020,23 @@
     const currentFormula = activeCat ? activeCat.formulas[dayIdx] : '';
     const currentWeight = data.dailyWeight[dayIdx];
 
-    let previewHtml = '';
-    if (state.entryAmount.trim() && activeCat) {
+    function getPreviewHtml() {
+      if (!state.entryAmount.trim() || !activeCat) return '';
       try {
-        const expr = buildUpdatedExpression(currentFormula, currentVal, state.entryAmount, state.entryMode);
-        previewHtml = `<div class="alert alert-info">寫入預覽：<code>${escapeHtml(expr)}</code></div>`;
+        const expr = buildUpdatedExpression(
+          currentFormula,
+          currentVal,
+          state.entryAmount,
+          state.entryMode,
+          { enabled: state.currencyEnabled, rate: state.currencyRate }
+        );
+        return `<div class="alert alert-info">寫入預覽：<code>${escapeHtml(expr)}</code></div>`;
       } catch (err) {
-        previewHtml = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+        return `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
       }
     }
+
+    const previewHtml = `<div id="preview-box">${getPreviewHtml()}</div>`;
 
     const dayPills = Array.from({ length: data.daysInMonth }, (_, i) => i + 1)
       .map(
@@ -1088,6 +1111,22 @@
             <button type="button" id="mode-overwrite" class="mode-btn ${
               state.entryMode === 'overwrite' ? 'active-overwrite' : ''
             }">＝ 直接覆寫</button>
+          </div>
+
+          <div class="code-box" style="display:flex; flex-direction:column; gap:0.55rem;">
+            <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; color:var(--text); font-size:0.82rem; font-weight:600;">
+              <input id="currency-toggle" type="checkbox" ${state.currencyEnabled ? 'checked' : ''} />
+              <span>啟用幣值換算（<code>round(幣值*金額)</code>）</span>
+            </label>
+            ${
+              state.currencyEnabled
+                ? `<div>
+                    <label class="field-label" for="currency-rate-input">自訂幣值 / 匯率（例如 33.5 或 0.21）</label>
+                    <input id="currency-rate-input" class="input tabular-nums" type="number" step="any" min="0"
+                      value="${escapeHtml(state.currencyRate)}" placeholder="輸入幣值..." />
+                  </div>`
+                : ''
+            }
           </div>
 
           <div>
@@ -1358,12 +1397,48 @@
       render();
     });
 
+    function updatePreviewOnly() {
+      const box = document.getElementById('preview-box');
+      if (!box || !state.parsedData) return;
+      if (!state.entryAmount.trim()) {
+        box.innerHTML = '';
+        return;
+      }
+      const dayIdx = Math.max(0, Math.min(state.parsedData.daysInMonth - 1, state.selectedDay - 1));
+      const activeCat =
+        state.parsedData.dailyCategories.find((c) => c.label === state.selectedCategory) ||
+        state.parsedData.dailyCategories[0];
+      if (!activeCat) return;
+      try {
+        const expr = buildUpdatedExpression(
+          activeCat.formulas[dayIdx],
+          activeCat.values[dayIdx],
+          state.entryAmount,
+          state.entryMode,
+          { enabled: state.currencyEnabled, rate: state.currencyRate }
+        );
+        box.innerHTML = `<div class="alert alert-info">寫入預覽：<code>${escapeHtml(expr)}</code></div>`;
+      } catch (err) {
+        box.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    document.getElementById('currency-toggle')?.addEventListener('change', (e) => {
+      state.currencyEnabled = Boolean(e.target.checked);
+      render();
+    });
+
+    document.getElementById('currency-rate-input')?.addEventListener('input', (e) => {
+      state.currencyRate = e.target.value;
+      localStorage.setItem('myaccounting_currency_rate_v1', state.currencyRate);
+      updatePreviewOnly();
+    });
+
     const amtInput = document.getElementById('amount-input');
     amtInput?.addEventListener('input', (e) => {
       state.entryAmount = e.target.value;
-      // Keep focus on input while typing without full re-render
+      updatePreviewOnly();
     });
-    amtInput?.addEventListener('blur', () => render());
 
     document.getElementById('expense-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1380,7 +1455,8 @@
           activeCat.formulas[dayIdx],
           activeCat.values[dayIdx],
           state.entryAmount,
-          state.entryMode
+          state.entryMode,
+          { enabled: state.currencyEnabled, rate: state.currencyRate }
         );
         await saveCell(activeCat.rowNumber, dayIdx + 1, expr);
         state.entryFeedback = {
