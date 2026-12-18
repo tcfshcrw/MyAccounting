@@ -1025,14 +1025,13 @@
       )
       .join('');
 
-    const catChips = data.dailyCategories
+    const catOptions = data.dailyCategories
       .map((c) => {
         const val = c.values[dayIdx];
-        return `
-        <button type="button" class="chip ${c.label === activeCat?.label ? 'active' : ''}" data-cat="${escapeHtml(c.label)}">
-          ${escapeHtml(c.label)}
-          ${val !== null && val > 0 ? `<span class="text-muted tabular-nums" style="font-size:0.75rem; margin-left:0.25rem;">$${val}</span>` : ''}
-        </button>`;
+        const amountText = val !== null && val > 0 ? `（$${val}）` : '';
+        return `<option value="${escapeHtml(c.label)}" ${
+          c.label === activeCat?.label ? 'selected' : ''
+        }>${escapeHtml(c.label)}${amountText}</option>`;
       })
       .join('');
 
@@ -1060,8 +1059,8 @@
 
         <form id="expense-form" class="card stack">
           <div>
-            <span class="field-label">支出分類</span>
-            <div class="chip-wrap">${catChips}</div>
+            <label class="field-label" for="category-select">支出分類</label>
+            <select id="category-select" class="input">${catOptions}</select>
           </div>
 
           ${
@@ -1337,12 +1336,10 @@
       });
     });
 
-    viewRoot.querySelectorAll('[data-cat]').forEach((el) => {
-      el.addEventListener('click', () => {
-        state.selectedCategory = el.dataset.cat;
-        state.entryFeedback = null;
-        render();
-      });
+    document.getElementById('category-select')?.addEventListener('change', (e) => {
+      state.selectedCategory = e.target.value;
+      state.entryFeedback = null;
+      render();
     });
 
     viewRoot.querySelectorAll('[data-preset]').forEach((el) => {
