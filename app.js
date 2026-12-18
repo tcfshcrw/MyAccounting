@@ -999,7 +999,7 @@
             <div class="section-header">
               <h2 class="section-title">儲蓄、還款與投資</h2>
               <strong class="tabular-nums" style="color:#6cb6ff;">${formatTWD(
-                (keyMetrics.fixedSavings ?? 0) + (keyMetrics.dcaInvestment ?? 0) + (keyMetrics.laborPension ?? 0)
+                fixedSav.reduce((sum, i) => sum + (i.amount || 0), 0)
               )}</strong>
             </div>
             ${renderList(fixedSav)}
