@@ -782,6 +782,7 @@
           </div>
           <div class="topbar-actions">
             ${renderMonthControls()}
+            <button id="topbar-settings-btn" type="button" class="btn-icon" title="設定" aria-label="設定">⚙</button>
           </div>
         </div>
       `;
@@ -804,6 +805,9 @@
     }
 
     document.getElementById('ios-back-btn')?.addEventListener('click', goBack);
+    document.getElementById('topbar-settings-btn')?.addEventListener('click', () => {
+      navigateTo('settings');
+    });
     document.getElementById('month-select')?.addEventListener('change', (e) => {
       state.selectedSheet = e.target.value;
       void loadSingleSheet(state.selectedSheet);
@@ -827,61 +831,31 @@
           <span>目前為展示模式（範例資料）</span>
           <button type="button" class="btn btn-outline" id="exit-demo-btn" style="padding:0.4rem 0.75rem; font-size:0.78rem;">離開展示模式</button>
         </div>`
-      : !isConnected
-      ? `
-        <div class="alert alert-info" style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
-          <span>尚未連線 Google 試算表，請先前往設定或開啟展示模式。</span>
-          <button type="button" class="btn btn-amber" id="start-demo-btn" style="padding:0.4rem 0.75rem; font-size:0.78rem;">展示模式</button>
-        </div>`
       : '';
 
-    const items = [
-      {
-        page: 'entry',
-        icon: '＋',
-        title: '1. 記帳',
-        desc: '快速新增每日花費、算式累加與體重紀錄',
-      },
-      {
-        page: 'ledger',
-        icon: '≡',
-        title: '2. 明細',
-        desc: '依日期瀏覽消費紀錄與原始算式拆解',
-      },
-      {
-        page: 'dashboard',
-        icon: '◔',
-        title: '3. 總覽',
-        desc: '查看可用餘額、預算進度與固定收支統計',
-      },
-      {
-        page: 'settings',
-        icon: '⚙',
-        title: '4. 設定',
-        desc: '試算表網址、Google 登入與版本資訊',
-      },
-    ];
+    const actionsHtml = `
+      <div class="home-actions">
+        <button type="button" class="home-action-btn home-action-btn-primary" data-nav-page="entry">
+          <span class="home-action-icon">＋</span>
+          <span>記帳</span>
+        </button>
+        <button type="button" class="home-action-btn" data-nav-page="ledger">
+          <span class="home-action-icon">≡</span>
+          <span>明細</span>
+        </button>
+      </div>
+    `;
+
+    const bodyHtml =
+      isConnected && state.parsedData
+        ? renderDashboard(state.parsedData)
+        : renderDisconnected();
 
     return `
       <div class="stack">
         ${statusBanner}
-        <div class="home-menu">
-          ${items
-            .map(
-              (item) => `
-            <button type="button" class="home-btn" data-nav-page="${item.page}">
-              <div class="home-btn-left">
-                <div class="home-btn-icon">${item.icon}</div>
-                <div>
-                  <div class="home-btn-title">${escapeHtml(item.title)}</div>
-                  <div class="home-btn-desc">${escapeHtml(item.desc)}</div>
-                </div>
-              </div>
-              <span class="home-btn-chevron">›</span>
-            </button>`
-            )
-            .join('')}
-        </div>
+        ${actionsHtml}
+        ${bodyHtml}
       </div>
     `;
   }
