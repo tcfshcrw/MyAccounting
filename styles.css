@@ -28,10 +28,14 @@ html,
 body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
   background: var(--bg);
   color: var(--text);
   font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, "Noto Sans TC", sans-serif;
   -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
 }
 
 .tabular-nums {
@@ -39,7 +43,9 @@ body {
 }
 
 .app-shell {
+  width: 100%;
   min-height: 100vh;
+  overflow-x: clip;
   padding-bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
 }
 
@@ -50,8 +56,6 @@ body {
   border-bottom: 1px solid var(--border);
   background: #252526;
   padding-top: env(safe-area-inset-top, 0px);
-  padding-left: env(safe-area-inset-left, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
 }
 
 .topbar-inner,
@@ -543,10 +547,43 @@ button {
   padding: 0.55rem 0.75rem;
   font-size: 0.78rem;
   color: var(--muted);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.card,
+.hero-card,
+.alert {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 559px) {
+  .input,
+  select.input {
+    font-size: 16px;
+  }
+
+  .select-month {
+    max-width: 120px;
+    font-size: 0.75rem;
+    padding: 0.35rem 0.45rem;
+  }
+
+  .ios-nav-title {
+    max-width: 38vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 /* iOS HIG Sub-page Navigation Bar */
