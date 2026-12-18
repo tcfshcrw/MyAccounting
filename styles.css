@@ -40,7 +40,7 @@ body {
 
 .app-shell {
   min-height: 100vh;
-  padding-bottom: 2rem;
+  padding-bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
 }
 
 .topbar {
@@ -49,6 +49,9 @@ body {
   z-index: 20;
   border-bottom: 1px solid var(--border);
   background: #252526;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
 }
 
 .topbar-inner,
@@ -57,6 +60,11 @@ body {
   max-width: 760px;
   margin: 0 auto;
   padding: 0 1rem;
+}
+
+.main-container {
+  padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+  padding-right: calc(1rem + env(safe-area-inset-right, 0px));
 }
 
 .topbar-inner {
