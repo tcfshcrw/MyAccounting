@@ -1,17 +1,19 @@
 const APP_VERSION = '2026.51.6';
-const CACHE_NAME = `myaccounting-${APP_VERSION}-r11`;
+const CACHE_NAME = `myaccounting-${APP_VERSION}-r12`;
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=2026.51.6-r11',
-  './app.js?v=2026.51.6-r11',
+  './styles.css?v=2026.51.6-r12',
+  './app.js?v=2026.51.6-r12',
   './manifest.webmanifest',
   './pwa-icon.svg',
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.addAll(ASSETS.map((url) => new Request(url, { cache: 'reload' })))
+    )
   );
   self.skipWaiting();
 });
@@ -35,9 +37,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first so online refreshes always get matching index.html + app.js + styles.css
+  // Network-first with revalidation so online refreshes always fetch the latest version
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.status === 200) {
           const copy = response.clone();

@@ -1289,9 +1289,9 @@
             <li>在「已授權的 JavaScript 來源」加入：<code>${escapeHtml(origin)}</code></li>
             <li>將 Client ID 與試算表網址填入上方儲存後即可登入！</li>
           </ol>
-          <div style="margin-top:0.75rem; padding-top:0.6rem; border-top:1px solid var(--border); display:flex; justify-content:space-between; font-size:0.74rem;">
-            <span>目前版本</span>
-            <code class="tabular-nums">v${APP_VERSION}</code>
+          <div style="margin-top:0.75rem; padding-top:0.6rem; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:0.5rem; font-size:0.74rem; flex-wrap:wrap;">
+            <span>目前版本：<code class="tabular-nums">v${APP_VERSION}</code></span>
+            <button type="button" id="force-update-btn" class="btn btn-outline" style="padding:0.35rem 0.65rem; font-size:0.74rem;">強制檢查更新</button>
           </div>
         </div>
       </div>
@@ -1546,6 +1546,29 @@
       state.settingsFeedback = '已清除所有本機設定';
       render();
     });
+
+    document.getElementById('force-update-btn')?.addEventListener('click', async () => {
+      const btn = document.getElementById('force-update-btn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '更新中...';
+      }
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+      } catch {
+        // ignore errors and proceed to reload
+      }
+      const url = new URL(window.location.href);
+      url.searchParams.set('_u', String(Date.now()));
+      window.location.replace(url.toString());
+    });
   }
 
   // --- Browser History (iOS swipe-back / back button) ---
@@ -1555,10 +1578,29 @@
     render();
   });
 
-  // --- Init ---
+  // --- Init (with automatic PWA update check & reload) ---
   if ('serviceWorker' in navigator) {
+    let reloadingForUpdate = false;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloadingForUpdate) return;
+      reloadingForUpdate = true;
+      window.location.reload();
+    });
+
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker
+        .register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => {
+          void reg.update();
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+              void reg.update();
+            }
+          });
+        })
+        .catch(() => {});
     });
   }
 
