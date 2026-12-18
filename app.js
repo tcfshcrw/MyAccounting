@@ -1,6 +1,7 @@
 (() => {
   'use strict';
 
+  const APP_VERSION = '2026.51.6';
   const CONFIG_KEY = 'myaccounting_config_v1';
   const TOKEN_KEY = 'myaccounting_token_v1';
   const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
