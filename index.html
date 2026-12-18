@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="MyAccounting" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./pwa-icon.svg" />
+    <link rel="apple-touch-icon" href="./pwa-icon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+    <title>MyAccounting · 雲端記帳 PWA</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="brand">
+            <div class="brand-icon">$</div>
+            <div>
+              <div class="brand-title-row">
+                <h1 class="brand-title">MyAccounting</h1>
+                <span id="status-badge" class="badge hidden"></span>
+              </div>
+              <p id="sheet-subtitle" class="brand-sub">個人雲端記帳 PWA</p>
+            </div>
+          </div>
+
+          <div class="topbar-actions">
+            <select id="month-select" class="select-month hidden" aria-label="選擇月份"></select>
+            <button id="refresh-btn" type="button" class="btn-icon hidden" title="重新整理">
+              ↻
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="main-container">
+        <div id="global-error" class="alert alert-error hidden" style="margin-bottom: 1rem;"></div>
+        <div id="view-root"></div>
+      </main>
+
+      <nav class="bottom-nav" aria-label="主導覽">
+        <div class="bottom-nav-inner">
+          <button type="button" class="nav-btn active" data-tab="dashboard">
+            <span class="nav-icon">◔</span>
+            <span>總覽</span>
+          </button>
+          <button type="button" class="nav-btn" data-tab="entry">
+            <span class="nav-icon">＋</span>
+            <span>記帳</span>
+          </button>
+          <button type="button" class="nav-btn" data-tab="ledger">
+            <span class="nav-icon">≡</span>
+            <span>明細</span>
+          </button>
+          <button type="button" class="nav-btn" data-tab="settings">
+            <span class="nav-icon">⚙</span>
+            <span>設定</span>
+          </button>
+        </div>
+      </nav>
+    </div>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>

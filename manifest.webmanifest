@@ -1,0 +1,19 @@
+{
+  "name": "MyAccounting 雲端記帳",
+  "short_name": "MyAccounting",
+  "description": "以個人 Google 試算表為資料庫的隱私優先記帳 PWA",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0f172a",
+  "background_color": "#0f172a",
+  "icons": [
+    {
+      "src": "./pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
