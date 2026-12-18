@@ -762,7 +762,7 @@
       .map((item) => {
         const pct = item.budget && item.budget > 0 ? Math.min(100, Math.round((item.actual / item.budget) * 100)) : null;
         const over = item.budget !== null && item.actual > item.budget;
-        const barColor = over ? '#f43f5e' : pct > 80 ? '#f59e0b' : '#10b981';
+        const barColor = over ? '#f14c4c' : pct > 80 ? '#cca700' : '#007acc';
         const targetCat = item.label === '吃' ? '食物' : item.label === '雜支' ? '雜支1' : item.label;
 
         return `
@@ -843,14 +843,14 @@
           <section class="card">
             <div class="section-header">
               <h2 class="section-title">固定支出</h2>
-              <strong class="tabular-nums" style="color:#fcd34d;">${formatTWD(keyMetrics.fixedExpenses)}</strong>
+              <strong class="tabular-nums" style="color:#e5c07b;">${formatTWD(keyMetrics.fixedExpenses)}</strong>
             </div>
             ${renderList(fixedExp)}
           </section>
           <section class="card">
             <div class="section-header">
               <h2 class="section-title">儲蓄、還款與投資</h2>
-              <strong class="tabular-nums" style="color:#7dd3fc;">${formatTWD(
+              <strong class="tabular-nums" style="color:#6cb6ff;">${formatTWD(
                 (keyMetrics.fixedSavings ?? 0) + (keyMetrics.dcaInvestment ?? 0) + (keyMetrics.laborPension ?? 0)
               )}</strong>
             </div>
@@ -1040,7 +1040,7 @@
                       <span class="text-muted" style="font-size:0.76rem; margin-left:0.35rem;">${escapeHtml(data.weekdays[idx] || '')}</span>
                       ${
                         data.dailyWeight[idx] !== null
-                          ? `<span class="badge" style="background:var(--sky-soft); color:#7dd3fc; margin-left:0.35rem;">${data.dailyWeight[idx]} kg</span>`
+                          ? `<span class="badge" style="background:var(--accent-soft); color:#6cb6ff; margin-left:0.35rem;">${data.dailyWeight[idx]} kg</span>`
                           : ''
                       }
                     </div>
