@@ -1038,14 +1038,16 @@
 
     const previewHtml = `<div id="preview-box">${getPreviewHtml()}</div>`;
 
-    const dayPills = Array.from({ length: data.daysInMonth }, (_, i) => i + 1)
-      .map(
-        (day) => `
-      <button type="button" class="day-pill ${day === state.selectedDay ? 'active' : ''}" data-day="${day}">
-        <strong class="tabular-nums">${day}</strong>
-        <span style="font-size:0.65rem;">${escapeHtml((data.weekdays[day - 1] || '').replace('禮拜', ''))}</span>
-      </button>`
-      )
+    const todayDay = new Date().getDate();
+    const clampedSelectedDay = dayIdx + 1;
+    const dayOptions = Array.from({ length: data.daysInMonth }, (_, i) => i + 1)
+      .map((day) => {
+        const weekday = data.weekdays[day - 1] || '';
+        const todayTag = day === todayDay ? '（今日）' : '';
+        return `<option value="${day}" ${day === clampedSelectedDay ? 'selected' : ''}>${day} 日${
+          weekday ? ` · ${escapeHtml(weekday)}` : ''
+        }${todayTag}</option>`;
+      })
       .join('');
 
     const catOptions = data.dailyCategories
@@ -1074,10 +1076,10 @@
 
         <section class="card">
           <div class="section-header">
-            <span class="field-label" style="margin:0;">選擇日期</span>
+            <label class="field-label" for="day-select" style="margin:0;">選擇日期</label>
             <span class="section-hint tabular-nums">當日合計：${formatTWD(data.dailyTotals[dayIdx] ?? 0)}</span>
           </div>
-          <div class="day-strip">${dayPills}</div>
+          <select id="day-select" class="input">${dayOptions}</select>
         </section>
 
         <form id="expense-form" class="card stack">
@@ -1367,12 +1369,10 @@
       });
     });
 
-    viewRoot.querySelectorAll('[data-day]').forEach((el) => {
-      el.addEventListener('click', () => {
-        state.selectedDay = Number(el.dataset.day);
-        state.entryFeedback = null;
-        render();
-      });
+    document.getElementById('day-select')?.addEventListener('change', (e) => {
+      state.selectedDay = Number(e.target.value);
+      state.entryFeedback = null;
+      render();
     });
 
     document.getElementById('category-select')?.addEventListener('change', (e) => {

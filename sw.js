@@ -1,10 +1,10 @@
 const APP_VERSION = '2026.51.6';
-const CACHE_NAME = `myaccounting-${APP_VERSION}-r6`;
+const CACHE_NAME = `myaccounting-${APP_VERSION}-r7`;
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=2026.51.6-r6',
-  './app.js?v=2026.51.6-r6',
+  './styles.css?v=2026.51.6-r7',
+  './app.js?v=2026.51.6-r7',
   './manifest.webmanifest',
   './pwa-icon.svg',
 ];
