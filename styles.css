@@ -522,6 +522,16 @@ button {
   color: #e5c07b;
 }
 
+.btn-success {
+  background: var(--ok-soft);
+  border: 1px solid rgba(78, 201, 176, 0.45);
+  color: #a7f3d0;
+}
+
+.btn-success:hover:not(:disabled) {
+  background: rgba(78, 201, 176, 0.25);
+}
+
 .btn-full {
   width: 100%;
 }

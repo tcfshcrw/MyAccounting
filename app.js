@@ -1425,6 +1425,12 @@
   function renderSettings() {
     const origin = window.location.origin;
     const gasSelected = isGasMode();
+    const isGasConnected =
+      gasSelected &&
+      isReadyToSync() &&
+      !state.config.demoMode &&
+      state.sheets.length > 0 &&
+      !state.errorMsg;
     return `
       <div class="stack">
         <div class="alert alert-success">
@@ -1468,9 +1474,11 @@
               </div>
 
               <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
-                <button type="submit" class="btn btn-primary" ${
-                  state.isLoading ? 'disabled' : ''
-                }>${state.isLoading ? '連線中...' : '儲存並連線'}</button>
+                <button id="gas-submit-btn" type="submit" class="btn ${
+                  !state.isLoading && isGasConnected ? 'btn-success' : 'btn-primary'
+                }" ${state.isLoading ? 'disabled' : ''}>${
+                  state.isLoading ? '連線中...' : isGasConnected ? '已連線' : '儲存並連線'
+                }</button>
               </div>
             </form>`
             : `
@@ -1800,6 +1808,26 @@
         navigateTo('home');
       }
     });
+
+    const syncGasSubmitBtn = () => {
+      const btn = document.getElementById('gas-submit-btn');
+      if (!btn || state.isLoading) return;
+      const urlVal = (document.getElementById('gas-url-input')?.value || '').trim();
+      const keyVal = (document.getElementById('gas-key-input')?.value || '').trim();
+      const isConnected =
+        isGasMode() &&
+        isReadyToSync() &&
+        !state.config.demoMode &&
+        state.sheets.length > 0 &&
+        !state.errorMsg &&
+        urlVal === state.config.gasUrl &&
+        keyVal === state.config.gasKey;
+      btn.textContent = isConnected ? '已連線' : '儲存並連線';
+      btn.classList.toggle('btn-success', isConnected);
+      btn.classList.toggle('btn-primary', !isConnected);
+    };
+    document.getElementById('gas-url-input')?.addEventListener('input', syncGasSubmitBtn);
+    document.getElementById('gas-key-input')?.addEventListener('input', syncGasSubmitBtn);
 
     document.getElementById('settings-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
