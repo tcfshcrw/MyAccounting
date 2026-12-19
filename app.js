@@ -828,12 +828,9 @@
         <div class="topbar-inner">
           <div class="brand">
             <div class="brand-icon">$</div>
-            <div>
-              <div class="brand-title-row">
-                <h1 class="brand-title">MyAccounting</h1>
-                ${badgeHtml}
-              </div>
-              <p class="brand-sub">${escapeHtml(state.spreadsheetTitle || '個人雲端記帳 PWA')}</p>
+            <div class="brand-meta">
+              ${badgeHtml ? `<div class="brand-title-row">${badgeHtml}</div>` : ''}
+              <p class="brand-sub">${escapeHtml(state.spreadsheetTitle || '個人記帳')}</p>
             </div>
           </div>
           <div class="topbar-actions">

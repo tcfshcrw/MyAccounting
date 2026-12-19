@@ -83,13 +83,16 @@ body {
 .brand {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.55rem;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
 }
 
-.brand > div {
+.brand > div,
+.brand-meta {
   min-width: 0;
+  overflow: hidden;
 }
 
 .brand-icon {
