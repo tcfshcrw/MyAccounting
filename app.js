@@ -53,6 +53,26 @@
     return /^\d{4}_[A-Z]{3,4}$/i.test(String(title || '').trim());
   }
 
+  function parseSheetYearMonth(title) {
+    const match = String(title || '').trim().match(/^(\d{4})_([A-Z]{3,4})$/i);
+    if (!match) return null;
+    const year = Number(match[1]);
+    const month = MONTH_MAP[match[2].toUpperCase()];
+    if (!month) return null;
+    return { year, month };
+  }
+
+  function findCurrentMonthSheet(sheets, now = new Date()) {
+    const targetYear = now.getFullYear();
+    const targetMonth = now.getMonth() + 1;
+    return (
+      sheets.find((s) => {
+        const ym = parseSheetYearMonth(s.title);
+        return ym && ym.year === targetYear && ym.month === targetMonth;
+      }) || null
+    );
+  }
+
   // --- Storage ---
   function loadConfig() {
     try {
@@ -784,7 +804,8 @@
       state.spreadsheetTitle = meta.title;
       state.sheets = meta.sheets;
       const monthly = meta.sheets.filter((s) => isMonthlySheet(s.title));
-      const target = (monthly[0] || meta.sheets[0])?.title || '';
+      const currentMonthSheet = findCurrentMonthSheet(monthly);
+      const target = (currentMonthSheet || monthly[0] || meta.sheets[0])?.title || '';
       state.selectedSheet = target;
       if (target) {
         const grid = isGasMode()
