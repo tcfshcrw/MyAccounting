@@ -338,8 +338,16 @@
   async function gasFetchMeta(gasUrl, gasKey) {
     const base = getGasBaseUrl(gasUrl);
     if (!base) throw new Error('請先在「設定」中填入 Apps Script Web App 網址');
-    const url = `${base}?action=meta&key=${encodeURIComponent(gasKey || '')}`;
-    const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+    // Use text/plain to avoid CORS OPTIONS preflight on Google Apps Script Web Apps
+    const res = await fetch(base, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        key: gasKey || '',
+        action: 'meta',
+      }),
+    });
     if (!res.ok) throw new Error(`Apps Script 連線錯誤 (${res.status})`);
     const data = await res.json();
     if (!data || !data.ok) {
@@ -354,10 +362,17 @@
   async function gasFetchSheetRawGrid(gasUrl, gasKey, sheetTitle) {
     const base = getGasBaseUrl(gasUrl);
     if (!base) throw new Error('請先在「設定」中填入 Apps Script Web App 網址');
-    const url = `${base}?action=sheet&sheet=${encodeURIComponent(sheetTitle)}&key=${encodeURIComponent(
-      gasKey || ''
-    )}`;
-    const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+    // Use text/plain to avoid CORS OPTIONS preflight on Google Apps Script Web Apps
+    const res = await fetch(base, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        key: gasKey || '',
+        action: 'sheet',
+        sheet: sheetTitle,
+      }),
+    });
     if (!res.ok) throw new Error(`Apps Script 讀取錯誤 (${res.status})`);
     const data = await res.json();
     if (!data || !data.ok) {
