@@ -4,6 +4,8 @@
   const APP_VERSION = '2026.51.6';
   const CONFIG_KEY = 'myaccounting_config_v1';
   const TOKEN_KEY = 'myaccounting_token_v1';
+  const CACHE_KEY = 'myaccounting_cache_v1';
+  const AUTH_HINT_KEY = 'myaccounting_authed_hint_v1';
   const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
   const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
   const SHEETS_API_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
@@ -94,15 +96,53 @@
         expiresAt: Date.now() + expiresInSeconds * 1000,
       })
     );
+    localStorage.setItem(AUTH_HINT_KEY, '1');
   }
 
   function clearStoredToken() {
     localStorage.removeItem(TOKEN_KEY);
   }
 
+  function saveDataCache(payload) {
+    try {
+      localStorage.setItem(
+        CACHE_KEY,
+        JSON.stringify({
+          ...payload,
+          cachedAt: Date.now(),
+        })
+      );
+    } catch {
+      // ignore quota errors
+    }
+  }
+
+  function loadDataCache(expectedSpreadsheetId) {
+    try {
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.parsedData) return null;
+      if (expectedSpreadsheetId && parsed.spreadsheetId !== expectedSpreadsheetId) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  function clearDataCache() {
+    localStorage.removeItem(CACHE_KEY);
+  }
+
+  function hasAuthedBefore() {
+    return localStorage.getItem(AUTH_HINT_KEY) === '1';
+  }
+
   function clearAllLocalData() {
     localStorage.removeItem(CONFIG_KEY);
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(CACHE_KEY);
+    localStorage.removeItem(AUTH_HINT_KEY);
   }
 
   // --- Google OAuth (GIS) ---
@@ -626,10 +666,17 @@
       if (target) {
         const grid = await fetchSheetRawGrid(sheetId, target, accessToken);
         state.parsedData = parseMonthSheet(target, grid);
+        saveDataCache({
+          spreadsheetId: sheetId,
+          spreadsheetTitle: state.spreadsheetTitle,
+          sheets: state.sheets,
+          selectedSheet: target,
+          parsedData: state.parsedData,
+        });
       }
     } catch (err) {
       if (err instanceof SheetsApiError && err.status === 401) {
-        logoutGoogle(accessToken);
+        clearStoredToken();
         state.token = null;
       }
       state.errorMsg = err.message || '載入試算表失敗';
@@ -647,9 +694,16 @@
     try {
       const grid = await fetchSheetRawGrid(state.config.spreadsheetId, sheetTitle, state.token);
       state.parsedData = parseMonthSheet(sheetTitle, grid);
+      saveDataCache({
+        spreadsheetId: state.config.spreadsheetId,
+        spreadsheetTitle: state.spreadsheetTitle,
+        sheets: state.sheets,
+        selectedSheet: sheetTitle,
+        parsedData: state.parsedData,
+      });
     } catch (err) {
       if (err instanceof SheetsApiError && err.status === 401) {
-        logoutGoogle(state.token);
+        clearStoredToken();
         state.token = null;
       }
       state.errorMsg = err.message || '讀取工作表失敗';
@@ -765,6 +819,8 @@
       ? '<span class="badge badge-demo">DEMO</span>'
       : state.token
       ? '<span class="badge badge-live">LIVE</span>'
+      : state.parsedData
+      ? '<span class="badge badge-demo">快取</span>'
       : '';
 
     if (state.currentPage === 'home') {
@@ -824,12 +880,23 @@
     }
   }
 
-  function renderHome(isConnected) {
+  function renderHome(hasData) {
+    const needsReconnect =
+      !state.config.demoMode &&
+      !state.token &&
+      Boolean(state.config.clientId && state.config.spreadsheetId);
+
     const statusBanner = state.config.demoMode
       ? `
         <div class="alert alert-info" style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap; border-color:rgba(204,167,0,0.45); background:var(--warn-soft); color:#e5c07b;">
           <span>目前為展示模式（範例資料）</span>
           <button type="button" class="btn btn-outline" id="exit-demo-btn" style="padding:0.4rem 0.75rem; font-size:0.78rem;">離開展示模式</button>
+        </div>`
+      : needsReconnect && hasData
+      ? `
+        <div class="alert alert-info" style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap; border-color:rgba(204,167,0,0.45); background:var(--warn-soft); color:#e5c07b;">
+          <span>Google 授權已逾時（目前顯示快取）</span>
+          <button type="button" class="btn btn-primary" id="reconnect-btn" style="padding:0.4rem 0.75rem; font-size:0.78rem;">${state.isLoading ? '連線中...' : '一鍵重新連線'}</button>
         </div>`
       : '';
 
@@ -847,7 +914,7 @@
     `;
 
     const bodyHtml =
-      isConnected && state.parsedData
+      hasData && state.parsedData
         ? renderDashboard(state.parsedData)
         : renderDisconnected();
 
@@ -1298,17 +1365,41 @@
     `;
   }
 
+  async function connectGoogle(redirectHome) {
+    state.errorMsg = null;
+    state.isLoading = true;
+    render();
+    try {
+      const promptMode = hasAuthedBefore() ? '' : 'consent';
+      const newToken = await requestGoogleAccessToken(state.config.clientId, promptMode);
+      state.token = newToken;
+      if (state.config.demoMode) {
+        state.config = { ...state.config, demoMode: false };
+        saveConfig(state.config);
+      }
+      if (state.config.spreadsheetId) {
+        await loadMetaAndInitialSheet(newToken, state.config.spreadsheetId);
+        if (redirectHome) navigateTo('home');
+      }
+    } catch (err) {
+      state.errorMsg = err.message || 'Google 登入失敗';
+    } finally {
+      state.isLoading = false;
+      render();
+    }
+  }
+
   function render() {
     try {
       renderTopbar();
 
-      const isConnected = state.config.demoMode || Boolean(state.token && state.config.spreadsheetId && state.parsedData);
+      const hasData = state.config.demoMode || Boolean(state.parsedData);
 
       if (state.currentPage === 'home') {
-        viewRoot.innerHTML = renderHome(isConnected);
+        viewRoot.innerHTML = renderHome(hasData);
       } else if (state.currentPage === 'settings') {
         viewRoot.innerHTML = renderSettings();
-      } else if (!isConnected || !state.parsedData) {
+      } else if (!hasData || !state.parsedData) {
         viewRoot.innerHTML = renderDisconnected();
       } else if (state.currentPage === 'dashboard') {
         viewRoot.innerHTML = renderDashboard(state.parsedData);
@@ -1334,6 +1425,9 @@
     });
     document.getElementById('start-demo-btn')?.addEventListener('click', () => enableDemoMode(true));
     document.getElementById('exit-demo-btn')?.addEventListener('click', () => enableDemoMode(false));
+    document.getElementById('reconnect-btn')?.addEventListener('click', () => {
+      void connectGoogle(false);
+    });
 
     viewRoot.querySelectorAll('[data-quick-cat]').forEach((el) => {
       el.addEventListener('click', () => {
@@ -1494,31 +1588,14 @@
       render();
     });
 
-    document.getElementById('login-btn')?.addEventListener('click', async () => {
-      state.errorMsg = null;
-      state.isLoading = true;
-      render();
-      try {
-        const newToken = await requestGoogleAccessToken(state.config.clientId, 'consent');
-        state.token = newToken;
-        if (state.config.demoMode) {
-          state.config = { ...state.config, demoMode: false };
-          saveConfig(state.config);
-        }
-        if (state.config.spreadsheetId) {
-          await loadMetaAndInitialSheet(newToken, state.config.spreadsheetId);
-          navigateTo('home');
-        }
-      } catch (err) {
-        state.errorMsg = err.message || 'Google 登入失敗';
-      } finally {
-        state.isLoading = false;
-        render();
-      }
+    document.getElementById('login-btn')?.addEventListener('click', () => {
+      void connectGoogle(true);
     });
 
     document.getElementById('logout-btn')?.addEventListener('click', () => {
       logoutGoogle(state.token);
+      clearDataCache();
+      localStorage.removeItem(AUTH_HINT_KEY);
       state.token = null;
       if (!state.config.demoMode) {
         state.parsedData = null;
@@ -1606,9 +1683,18 @@
 
   if (state.config.demoMode) {
     enableDemoMode(true);
-  } else if (state.token && state.config.spreadsheetId) {
-    void loadMetaAndInitialSheet(state.token, state.config.spreadsheetId);
   } else {
-    render();
+    const cached = loadDataCache(state.config.spreadsheetId);
+    if (cached) {
+      state.spreadsheetTitle = cached.spreadsheetTitle || '';
+      state.sheets = Array.isArray(cached.sheets) ? cached.sheets : [];
+      state.selectedSheet = cached.selectedSheet || '';
+      state.parsedData = cached.parsedData;
+    }
+    if (state.token && state.config.spreadsheetId) {
+      void loadMetaAndInitialSheet(state.token, state.config.spreadsheetId);
+    } else {
+      render();
+    }
   }
 })();
