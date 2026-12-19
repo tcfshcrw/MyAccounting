@@ -721,12 +721,14 @@
     if (page === state.currentPage) return;
     state.currentPage = page;
     state.settingsFeedback = null;
-    if (page !== 'home') {
-      try {
+    try {
+      if (page === 'home') {
+        window.history.replaceState({ page: 'home' }, '');
+      } else {
         window.history.pushState({ page }, '');
-      } catch {
-        // ignore history errors
       }
+    } catch {
+      // ignore history errors
     }
     render();
   }
