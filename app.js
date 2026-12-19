@@ -1104,7 +1104,7 @@
       bankBalances.length > 0
         ? `
         <section class="card">
-          <div class="section-header"><h2 class="section-title">帳戶餘額紀錄</h2></div>
+          <div class="section-header"><h2 class="section-title">每個月固定轉帳金額</h2></div>
           <div class="two-col">
             ${bankBalances
               .map(
