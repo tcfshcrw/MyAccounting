@@ -57,15 +57,42 @@
   function loadConfig() {
     try {
       const raw = localStorage.getItem(CONFIG_KEY);
-      if (!raw) return { spreadsheetId: '', clientId: '', demoMode: false };
+      if (!raw) {
+        return {
+          authMode: 'gas',
+          spreadsheetId: '',
+          clientId: '',
+          gasUrl: '',
+          gasKey: '',
+          demoMode: false,
+        };
+      }
       const parsed = JSON.parse(raw);
+      const gasUrl = typeof parsed.gasUrl === 'string' ? parsed.gasUrl : '';
+      const gasKey = typeof parsed.gasKey === 'string' ? parsed.gasKey : '';
+      const spreadsheetId = typeof parsed.spreadsheetId === 'string' ? parsed.spreadsheetId : '';
+      const clientId = typeof parsed.clientId === 'string' ? parsed.clientId : '';
+      let authMode = parsed.authMode === 'gas' || parsed.authMode === 'oauth' ? parsed.authMode : '';
+      if (!authMode) {
+        authMode = gasUrl ? 'gas' : spreadsheetId || clientId ? 'oauth' : 'gas';
+      }
       return {
-        spreadsheetId: typeof parsed.spreadsheetId === 'string' ? parsed.spreadsheetId : '',
-        clientId: typeof parsed.clientId === 'string' ? parsed.clientId : '',
+        authMode,
+        spreadsheetId,
+        clientId,
+        gasUrl,
+        gasKey,
         demoMode: Boolean(parsed.demoMode),
       };
     } catch {
-      return { spreadsheetId: '', clientId: '', demoMode: false };
+      return {
+        authMode: 'gas',
+        spreadsheetId: '',
+        clientId: '',
+        gasUrl: '',
+        gasKey: '',
+        demoMode: false,
+      };
     }
   }
 
@@ -301,6 +328,68 @@
       }),
     });
     if (!res.ok) await throwApiError(res);
+  }
+
+  // --- Google Apps Script Web App Client ---
+  function getGasBaseUrl(rawUrl) {
+    return String(rawUrl || '').trim();
+  }
+
+  async function gasFetchMeta(gasUrl, gasKey) {
+    const base = getGasBaseUrl(gasUrl);
+    if (!base) throw new Error('請先在「設定」中填入 Apps Script Web App 網址');
+    const url = `${base}?action=meta&key=${encodeURIComponent(gasKey || '')}`;
+    const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+    if (!res.ok) throw new Error(`Apps Script 連線錯誤 (${res.status})`);
+    const data = await res.json();
+    if (!data || !data.ok) {
+      throw new Error((data && data.error) || 'Apps Script 回傳錯誤');
+    }
+    return {
+      title: data.title || '未命名試算表',
+      sheets: Array.isArray(data.sheets) ? data.sheets : [],
+    };
+  }
+
+  async function gasFetchSheetRawGrid(gasUrl, gasKey, sheetTitle) {
+    const base = getGasBaseUrl(gasUrl);
+    if (!base) throw new Error('請先在「設定」中填入 Apps Script Web App 網址');
+    const url = `${base}?action=sheet&sheet=${encodeURIComponent(sheetTitle)}&key=${encodeURIComponent(
+      gasKey || ''
+    )}`;
+    const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+    if (!res.ok) throw new Error(`Apps Script 讀取錯誤 (${res.status})`);
+    const data = await res.json();
+    if (!data || !data.ok) {
+      throw new Error((data && data.error) || 'Apps Script 讀取失敗');
+    }
+    return {
+      values: data.values || [],
+      formulas: data.formulas || [],
+    };
+  }
+
+  async function gasUpdateCell(gasUrl, gasKey, sheetTitle, row1, col0, value) {
+    const base = getGasBaseUrl(gasUrl);
+    if (!base) throw new Error('請先在「設定」中填入 Apps Script Web App 網址');
+    // Use text/plain to avoid CORS OPTIONS preflight on Google Apps Script Web Apps
+    const res = await fetch(base, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        key: gasKey || '',
+        action: 'updateCell',
+        sheet: sheetTitle,
+        row: row1,
+        col: col0 + 1, // Apps Script getRange is 1-based
+        value,
+      }),
+    });
+    if (!res.ok) throw new Error(`Apps Script 寫入錯誤 (${res.status})`);
+    const data = await res.json();
+    if (!data || !data.ok) {
+      throw new Error((data && data.error) || 'Apps Script 寫入失敗');
+    }
   }
 
   // --- Sheet Parser ---
@@ -652,22 +741,41 @@
   }
 
   // --- Actions ---
+  function isGasMode() {
+    return state.config.authMode === 'gas';
+  }
+
+  function isReadyToSync() {
+    if (isGasMode()) {
+      return Boolean(state.config.gasUrl && state.config.gasKey);
+    }
+    return Boolean(state.token && state.config.spreadsheetId);
+  }
+
+  function getCacheScope() {
+    return isGasMode() ? `gas:${state.config.gasUrl}` : state.config.spreadsheetId;
+  }
+
   async function loadMetaAndInitialSheet(accessToken, sheetId) {
     state.isLoading = true;
     state.errorMsg = null;
     render();
     try {
-      const meta = await fetchSpreadsheetMeta(sheetId, accessToken);
+      const meta = isGasMode()
+        ? await gasFetchMeta(state.config.gasUrl, state.config.gasKey)
+        : await fetchSpreadsheetMeta(sheetId, accessToken);
       state.spreadsheetTitle = meta.title;
       state.sheets = meta.sheets;
       const monthly = meta.sheets.filter((s) => isMonthlySheet(s.title));
       const target = (monthly[0] || meta.sheets[0])?.title || '';
       state.selectedSheet = target;
       if (target) {
-        const grid = await fetchSheetRawGrid(sheetId, target, accessToken);
+        const grid = isGasMode()
+          ? await gasFetchSheetRawGrid(state.config.gasUrl, state.config.gasKey, target)
+          : await fetchSheetRawGrid(sheetId, target, accessToken);
         state.parsedData = parseMonthSheet(target, grid);
         saveDataCache({
-          spreadsheetId: sheetId,
+          spreadsheetId: getCacheScope(),
           spreadsheetTitle: state.spreadsheetTitle,
           sheets: state.sheets,
           selectedSheet: target,
@@ -675,7 +783,7 @@
         });
       }
     } catch (err) {
-      if (err instanceof SheetsApiError && err.status === 401) {
+      if (!isGasMode() && err instanceof SheetsApiError && err.status === 401) {
         clearStoredToken();
         state.token = null;
       }
@@ -687,22 +795,24 @@
   }
 
   async function loadSingleSheet(sheetTitle) {
-    if (state.config.demoMode || !state.token || !state.config.spreadsheetId || !sheetTitle) return;
+    if (state.config.demoMode || !isReadyToSync() || !sheetTitle) return;
     state.isLoading = true;
     state.errorMsg = null;
     render();
     try {
-      const grid = await fetchSheetRawGrid(state.config.spreadsheetId, sheetTitle, state.token);
+      const grid = isGasMode()
+        ? await gasFetchSheetRawGrid(state.config.gasUrl, state.config.gasKey, sheetTitle)
+        : await fetchSheetRawGrid(state.config.spreadsheetId, sheetTitle, state.token);
       state.parsedData = parseMonthSheet(sheetTitle, grid);
       saveDataCache({
-        spreadsheetId: state.config.spreadsheetId,
+        spreadsheetId: getCacheScope(),
         spreadsheetTitle: state.spreadsheetTitle,
         sheets: state.sheets,
         selectedSheet: sheetTitle,
         parsedData: state.parsedData,
       });
     } catch (err) {
-      if (err instanceof SheetsApiError && err.status === 401) {
+      if (!isGasMode() && err instanceof SheetsApiError && err.status === 401) {
         clearStoredToken();
         state.token = null;
       }
@@ -733,21 +843,32 @@
       return;
     }
 
-    if (!state.token || !state.config.spreadsheetId || !state.selectedSheet) {
-      throw new Error('尚未登入或未設定試算表');
+    if (!isReadyToSync() || !state.selectedSheet) {
+      throw new Error(isGasMode() ? '尚未設定 Apps Script 網址或密碼' : '尚未登入或未設定試算表');
     }
 
     state.isSaving = true;
     render();
     try {
-      await updateCellValue(
-        state.config.spreadsheetId,
-        state.selectedSheet,
-        rowNumber,
-        colIndex,
-        newValue,
-        state.token
-      );
+      if (isGasMode()) {
+        await gasUpdateCell(
+          state.config.gasUrl,
+          state.config.gasKey,
+          state.selectedSheet,
+          rowNumber,
+          colIndex,
+          newValue
+        );
+      } else {
+        await updateCellValue(
+          state.config.spreadsheetId,
+          state.selectedSheet,
+          rowNumber,
+          colIndex,
+          newValue,
+          state.token
+        );
+      }
       await loadSingleSheet(state.selectedSheet);
     } finally {
       state.isSaving = false;
@@ -765,7 +886,7 @@
       state.selectedSheet = demo.sheetTitle;
       state.parsedData = demo;
       state.errorMsg = null;
-    } else if (state.token && state.config.spreadsheetId) {
+    } else if (isReadyToSync()) {
       void loadMetaAndInitialSheet(state.token, state.config.spreadsheetId);
     } else {
       state.parsedData = null;
@@ -804,7 +925,7 @@
         : '';
 
     const refreshHtml =
-      !state.config.demoMode && state.token && state.selectedSheet
+      !state.config.demoMode && isReadyToSync() && state.selectedSheet
         ? `<button id="refresh-btn" type="button" class="btn-icon" title="重新整理" ${
             state.isLoading ? 'disabled' : ''
           }>↻</button>`
@@ -817,7 +938,7 @@
     if (!topbar) return;
     const badgeHtml = state.config.demoMode
       ? '<span class="badge badge-demo">DEMO</span>'
-      : state.token
+      : isReadyToSync()
       ? '<span class="badge badge-live">LIVE</span>'
       : state.parsedData
       ? '<span class="badge badge-demo">快取</span>'
@@ -880,6 +1001,7 @@
   function renderHome(hasData) {
     const needsReconnect =
       !state.config.demoMode &&
+      !isGasMode() &&
       !state.token &&
       Boolean(state.config.clientId && state.config.spreadsheetId);
 
@@ -1285,10 +1407,11 @@
 
   function renderSettings() {
     const origin = window.location.origin;
+    const gasSelected = isGasMode();
     return `
       <div class="stack">
         <div class="alert alert-success">
-          <strong>隱私與安全設計：</strong>本專案為純靜態 HTML/JS，程式碼內不含任何試算表網址、ID 或憑證。所有設定僅儲存在你的瀏覽器 <code>localStorage</code> 中。
+          <strong>隱私與安全設計：</strong>本專案為純靜態 HTML/JS，程式碼內不含任何試算表網址、Apps Script 網址或密碼。所有設定僅儲存在你的瀏覽器 <code>localStorage</code> 中。
         </div>
 
         ${
@@ -1297,32 +1420,70 @@
             : ''
         }
 
-        <form id="settings-form" class="card stack">
-          <div>
-            <label class="field-label" for="sheet-id-input">Google 試算表網址或 Spreadsheet ID</label>
-            <input id="sheet-id-input" class="input" type="text" value="${escapeHtml(
-              state.config.spreadsheetId
-            )}" placeholder="貼上 https://docs.google.com/spreadsheets/d/... 或 ID" />
+        <div class="card stack">
+          <span class="field-label" style="margin:0;">連線方式</span>
+          <div class="mode-grid">
+            <button type="button" id="auth-mode-gas" class="mode-btn ${
+              gasSelected ? 'active-append' : ''
+            }">Apps Script（免重登）</button>
+            <button type="button" id="auth-mode-oauth" class="mode-btn ${
+              !gasSelected ? 'active-append' : ''
+            }">Google OAuth</button>
           </div>
+        </div>
 
-          <div>
-            <label class="field-label" for="client-id-input">Google OAuth 2.0 Client ID（網頁應用程式）</label>
-            <input id="client-id-input" class="input" type="text" value="${escapeHtml(
-              state.config.clientId
-            )}" placeholder="xxxxxxxxxxxx-xxxxxxxx.apps.googleusercontent.com" />
-          </div>
+        ${
+          gasSelected
+            ? `
+            <form id="gas-settings-form" class="card stack">
+              <div>
+                <label class="field-label" for="gas-url-input">Apps Script Web App 網址</label>
+                <input id="gas-url-input" class="input" type="url" value="${escapeHtml(
+                  state.config.gasUrl
+                )}" placeholder="https://script.google.com/macros/s/.../exec" />
+              </div>
 
-          <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
-            <button type="submit" class="btn btn-indigo">儲存本機設定</button>
-            ${
-              !state.token
-                ? `<button type="button" id="login-btn" class="btn btn-primary" ${
-                    state.isLoading || !state.config.clientId || !state.config.spreadsheetId ? 'disabled' : ''
-                  }>${state.isLoading ? '登入中...' : '使用 Google 帳號登入並連線'}</button>`
-                : `<button type="button" id="logout-btn" class="btn btn-outline">登出 Google</button>`
-            }
-          </div>
-        </form>
+              <div>
+                <label class="field-label" for="gas-key-input">存取密碼（ACCESS_KEY）</label>
+                <input id="gas-key-input" class="input" type="password" value="${escapeHtml(
+                  state.config.gasKey
+                )}" placeholder="與 Apps Script 指令碼屬性相同" />
+              </div>
+
+              <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary" ${
+                  state.isLoading ? 'disabled' : ''
+                }>${state.isLoading ? '連線中...' : '儲存並連線'}</button>
+              </div>
+            </form>`
+            : `
+            <form id="settings-form" class="card stack">
+              <div>
+                <label class="field-label" for="sheet-id-input">Google 試算表網址或 Spreadsheet ID</label>
+                <input id="sheet-id-input" class="input" type="text" value="${escapeHtml(
+                  state.config.spreadsheetId
+                )}" placeholder="貼上 https://docs.google.com/spreadsheets/d/... 或 ID" />
+              </div>
+
+              <div>
+                <label class="field-label" for="client-id-input">Google OAuth 2.0 Client ID（網頁應用程式）</label>
+                <input id="client-id-input" class="input" type="text" value="${escapeHtml(
+                  state.config.clientId
+                )}" placeholder="xxxxxxxxxxxx-xxxxxxxx.apps.googleusercontent.com" />
+              </div>
+
+              <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-indigo">儲存本機設定</button>
+                ${
+                  !state.token
+                    ? `<button type="button" id="login-btn" class="btn btn-primary" ${
+                        state.isLoading || !state.config.clientId || !state.config.spreadsheetId ? 'disabled' : ''
+                      }>${state.isLoading ? '登入中...' : '使用 Google 帳號登入並連線'}</button>`
+                    : `<button type="button" id="logout-btn" class="btn btn-outline">登出 Google</button>`
+                }
+              </div>
+            </form>`
+        }
 
         <div class="card stack">
           <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -1339,20 +1500,33 @@
 
           <div style="border-top:1px solid var(--border); padding-top:0.75rem;">
             <button type="button" id="clear-all-btn" class="btn btn-outline text-rose" style="font-size:0.78rem;">
-              清除本機儲存的網址、Client ID 與登入狀態
+              清除本機儲存的網址、密碼與登入狀態
             </button>
           </div>
         </div>
 
         <div class="card" style="font-size:0.78rem; color:var(--muted); line-height:1.6;">
-          <strong style="color:var(--text); font-size:0.86rem;">首次設定步驟（Google Cloud OAuth）</strong>
-          <ol style="padding-left:1.15rem; margin:0.5rem 0 0;">
-            <li>前往 Google Cloud Console 建立專案並啟用 <strong>Google Sheets API</strong>。</li>
-            <li>設定 OAuth 同意畫面（測試狀態需將自己的 Gmail 加入測試使用者）。</li>
-            <li>建立 <strong>OAuth 用戶端 ID</strong>（類型選「網頁應用程式」）。</li>
-            <li>在「已授權的 JavaScript 來源」加入：<code>${escapeHtml(origin)}</code></li>
-            <li>將 Client ID 與試算表網址填入上方儲存後即可登入！</li>
-          </ol>
+          ${
+            gasSelected
+              ? `
+              <strong style="color:var(--text); font-size:0.86rem;">首次設定步驟（Apps Script・免重登）</strong>
+              <ol style="padding-left:1.15rem; margin:0.5rem 0 0;">
+                <li>開啟你的 Google 試算表 → <strong>擴充功能 → Apps Script</strong>。</li>
+                <li>將本 repo 的 <code>Code.gs</code> 完整貼上並儲存。</li>
+                <li>左側「專案設定 → 指令碼屬性」新增 <code>ACCESS_KEY</code>（自訂密碼）。</li>
+                <li>右上角「部署 → 新增部署作業 → 網頁應用程式」：執行身分選「<strong>我</strong>」、誰可以存取選「<strong>所有人</strong>」。</li>
+                <li>複製產生的 <code>.../exec</code> 網址與密碼貼到上方儲存並連線即可！</li>
+              </ol>`
+              : `
+              <strong style="color:var(--text); font-size:0.86rem;">首次設定步驟（Google Cloud OAuth）</strong>
+              <ol style="padding-left:1.15rem; margin:0.5rem 0 0;">
+                <li>前往 Google Cloud Console 建立專案並啟用 <strong>Google Sheets API</strong>。</li>
+                <li>設定 OAuth 同意畫面（目標對象選「外部」，測試狀態需加入自己的 Gmail）。</li>
+                <li>建立 <strong>OAuth 用戶端 ID</strong>（類型選「網頁應用程式」）。</li>
+                <li>在「已授權的 JavaScript 來源」加入：<code>${escapeHtml(origin)}</code></li>
+                <li>將 Client ID 與試算表網址填入上方儲存後即可登入！</li>
+              </ol>`
+          }
           <div style="margin-top:0.75rem; padding-top:0.6rem; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:0.5rem; font-size:0.74rem; flex-wrap:wrap;">
             <span>目前版本：<code class="tabular-nums">v${APP_VERSION}</code></span>
             <button type="button" id="force-update-btn" class="btn btn-outline" style="padding:0.35rem 0.65rem; font-size:0.74rem;">強制檢查更新</button>
@@ -1571,12 +1745,52 @@
       });
     });
 
+    document.getElementById('auth-mode-gas')?.addEventListener('click', () => {
+      state.config = { ...state.config, authMode: 'gas' };
+      saveConfig(state.config);
+      state.settingsFeedback = null;
+      render();
+    });
+
+    document.getElementById('auth-mode-oauth')?.addEventListener('click', () => {
+      state.config = { ...state.config, authMode: 'oauth' };
+      saveConfig(state.config);
+      state.settingsFeedback = null;
+      render();
+    });
+
+    document.getElementById('gas-settings-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const rawUrl = document.getElementById('gas-url-input')?.value || '';
+      const rawKey = document.getElementById('gas-key-input')?.value || '';
+      state.config = {
+        ...state.config,
+        authMode: 'gas',
+        gasUrl: rawUrl.trim(),
+        gasKey: rawKey.trim(),
+        demoMode: false,
+      };
+      saveConfig(state.config);
+      state.settingsFeedback = null;
+      if (!state.config.gasUrl || !state.config.gasKey) {
+        state.errorMsg = '請填入 Apps Script Web App 網址與存取密碼（ACCESS_KEY）';
+        render();
+        return;
+      }
+      await loadMetaAndInitialSheet(null, '');
+      if (!state.errorMsg) {
+        state.settingsFeedback = '已透過 Apps Script 成功連線！';
+        navigateTo('home');
+      }
+    });
+
     document.getElementById('settings-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const rawSheet = document.getElementById('sheet-id-input')?.value || '';
       const rawClient = document.getElementById('client-id-input')?.value || '';
       state.config = {
         ...state.config,
+        authMode: 'oauth',
         spreadsheetId: extractSpreadsheetId(rawSheet),
         clientId: rawClient.trim(),
       };
@@ -1611,7 +1825,14 @@
       logoutGoogle(state.token);
       clearAllLocalData();
       state.token = null;
-      state.config = { spreadsheetId: '', clientId: '', demoMode: false };
+      state.config = {
+        authMode: 'gas',
+        spreadsheetId: '',
+        clientId: '',
+        gasUrl: '',
+        gasKey: '',
+        demoMode: false,
+      };
       state.parsedData = null;
       state.sheets = [];
       state.selectedSheet = '';
@@ -1681,14 +1902,14 @@
   if (state.config.demoMode) {
     enableDemoMode(true);
   } else {
-    const cached = loadDataCache(state.config.spreadsheetId);
+    const cached = loadDataCache(getCacheScope());
     if (cached) {
       state.spreadsheetTitle = cached.spreadsheetTitle || '';
       state.sheets = Array.isArray(cached.sheets) ? cached.sheets : [];
       state.selectedSheet = cached.selectedSheet || '';
       state.parsedData = cached.parsedData;
     }
-    if (state.token && state.config.spreadsheetId) {
+    if (isReadyToSync()) {
       void loadMetaAndInitialSheet(state.token, state.config.spreadsheetId);
     } else {
       render();
